@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AniSync — Live Anime Watch Party</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0b12;
+      --panel: rgba(20, 20, 34, 0.85);
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #8b5cf6;
+      --accent2: #06b6d4;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --danger: #ef4444;
+      --ok: #10b981;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #1e1538, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Lobby */
+    #lobby {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .brand h1 {
+      font-size: 1.65rem;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 22px;
+      line-height: 1.4;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.35);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      margin-bottom: 14px;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    .btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.1s ease, opacity 0.2s ease;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(90deg, var(--accent), #6d28d9); }
+    .btn-secondary { background: linear-gradient(90deg, #0891b2, var(--accent2)); }
+    .btn-ghost {
+      width: auto;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border);
+    }
+    .btn-danger { background: var(--danger); }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin: 16px 0;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      border-bottom: 1px solid var(--border);
+    }
+    .divider span { padding: 0 10px; }
+
+    /* App Layout */
+    #app {
+      display: grid;
+      grid-template-rows: 58px 1fr;
+      height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: rgba(12, 12, 22, 0.9);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .hdr-left, .hdr-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(139, 92, 246, 0.2);
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      color: #ddd6fe;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: #a7f3d0; }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+    }
+
+    /* Stage */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      background: #050509;
+      position: relative;
+      overflow: hidden;
+    }
+    .video-wrap {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      overflow: hidden;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+    .overlay-msg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.65);
+      gap: 12px;
+      padding: 20px;
+      text-align: center;
+      z-index: 10;
+    }
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      background: rgba(15, 15, 26, 0.95);
+      border-top: 1px solid var(--border);
+    }
+    .controls-bar select {
+      width: auto;
+      margin: 0;
+      padding: 7px 10px;
+      font-size: 0.85rem;
+    }
+    .emoji-bar {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+    }
+    .emoji-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    .floating-emoji {
+      position: absolute;
+      bottom: 60px;
+      font-size: 2rem;
+      pointer-events: none;
+      animation: floatUp 2.2s ease-out forwards;
+      z-index: 20;
+    }
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(0.9); opacity: 1; }
+      100% { transform: translateY(-220px) scale(1.35); opacity: 0; }
+    }
+
+    /* Sidebar */
+    aside {
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .chat-header {
+      padding: 12px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #chatLog {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.88rem;
+    }
+    .msg {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .msg.sys {
+      background: rgba(139, 92, 246, 0.14);
+      border: 1px solid rgba(139, 92, 246, 0.28);
+      font-size: 0.8rem;
+      color: #ddd6fe;
+    }
+    .msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+      font-size: 0.8rem;
+    }
+    .msg b { color: var(--accent2); }
+    .chat-input {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .chat-input input { margin: 0; flex: 1; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: #141422;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .modal h2 { font-size: 1.15rem; margin-bottom: 8px; }
+    .modal p { font-size: 0.82rem; color: var(--muted); margin-bottom: 14px; line-height: 1.4; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY -->
+  <section id="lobby">
+    <div class="card">
+      <div class="brand">
+        <h1>AniSync</h1>
+        <button class="btn btn-ghost" id="openTurnLobby">⚙ TURN / Relay</button>
+      </div>
+      <p class="subtitle">
+        Stream anime live to your friend over WebRTC (1080p60 tab share or direct MP4/WebM) with live chat and emoji reactions.
+      </p>
+
+      <label for="displayName">Your Name</label>
+      <input id="displayName" type="text" placeholder="e.g. Kartik" value="Host" />
+
+      <button class="btn btn-primary" id="hostBtn">Host &amp; Create Room</button>
+
+      <div class="divider"><span>OR JOIN A FRIEND</span></div>
+
+      <label for="joinCode">Room Code</label>
+      <input id="joinCode" type="text" placeholder="e.g. ANIME-4829" />
+      <button class="btn btn-secondary" id="joinBtn">Join Room</button>
+    </div>
+  </section>
+
+  <!-- MAIN APP -->
+  <section id="app" class="hidden">
+    <header>
+      <div class="hdr-left">
+        <strong style="color:var(--accent2)">AniSync</strong>
+        <span class="badge" id="roomBadge">Room: —</span>
+        <button class="btn btn-ghost" id="copyCodeBtn">Copy Code</button>
+        <span class="badge warn" id="connBadge">Waiting...</span>
+      </div>
+      <div class="hdr-right">
+        <button class="btn btn-ghost" id="openTurnApp">⚙ TURN / Relay</button>
+        <button class="btn btn-ghost" id="leaveBtn">Leave</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="stage">
+        <div class="video-wrap" id="videoWrap">
+          <video id="videoPlayer" playsinline controls></video>
+          <div class="overlay-msg" id="stageOverlay">
+            <h3 id="overlayTitle">Ready to watch</h3>
+            <p id="overlayDesc" style="color:var(--muted); max-width:380px; font-size:0.9rem;">
+              Host: click <b>Share Screen / Tab</b> or load a local <b>.mp4/.webm</b> file below.
+            </p>
+            <button class="btn btn-primary hidden" id="unmutePlayBtn" style="width:auto; padding:10px 20px;">
+              ▶ Tap to Play &amp; Unmute Stream
+            </button>
+          </div>
+        </div>
+
+        <div class="controls-bar" id="hostControls">
+          <input type="file" id="fileInput" accept="video/mp4,video/webm,video/ogg,.mkv" class="hidden" />
+          <button class="btn btn-ghost" id="loadFileBtn">📁 Load Video File</button>
+          <button class="btn btn-primary" style="width:auto; padding:8px 14px;" id="shareScreenBtn">🖥 Share Screen / Tab</button>
+          <button class="btn btn-danger hidden" style="width:auto; padding:8px 14px;" id="stopStreamBtn">■ Stop Stream</button>
+          <select id="bitrateSelect" title="Target Video Bitrate">
+            <option value="2500">2.5 Mbps (Low)</option>
+            <option value="5000">5 Mbps (1080p)</option>
+            <option value="8000" selected>8 Mbps (Crisp)</option>
+            <option value="12000">12 Mbps (Ultra)</option>
+          </select>
+          <div class="emoji-bar">
+            <button class="emoji-btn" data-emoji="🔥">🔥</button>
+            <button class="emoji-btn" data-emoji="😭">😭</button>
+            <button class="emoji-btn" data-emoji="😂">😂</button>
+            <button class="emoji-btn" data-emoji="🤯">🤯</button>
+            <button class="emoji-btn" data-emoji="❤️">❤️</button>
+          </div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="chat-header">
+          <span>Live Chat &amp; Diagnostics</span>
+          <span style="font-size:0.75rem; color:var(--muted)" id="roleLabel">—</span>
+        </div>
+        <div id="chatLog"></div>
+        <form class="chat-input" id="chatForm">
+          <input id="chatInput" type="text" placeholder="Message your friend..." autocomplete="off" />
+          <button class="btn btn-primary" style="width:auto; padding:0 16px;" type="submit">Send</button>
+        </form>
+      </aside>
+    </main>
+  </section>
+
+  <!-- TURN SETTINGS MODAL -->
+  <div class="modal-backdrop hidden" id="turnModal">
+    <div class="modal">
+      <h2>TURN Relay Server Settings</h2>
+      <p>
+        For cross-city streaming behind strict Wi-Fi/NAT firewalls, add a TURN server (e.g. from Metered or Xirsys). Saved automatically in your browser.
+      </p>
+      <label for="turnUrl">TURN Server URL</label>
+      <input id="turnUrl" type="text" placeholder="turn:a.relay.metered.ca:443?transport=tcp" />
+      <label for="turnUser">Username</label>
+      <input id="turnUser" type="text" placeholder="Your TURN username" />
+      <label for="turnPass">Credential / Password</label>
+      <input id="turnPass" type="password" placeholder="Your TURN credential" />
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="clearTurnBtn">Clear</button>
+        <button class="btn btn-ghost" id="closeTurnBtn">Cancel</button>
+        <button class="btn btn-primary" style="width:auto; padding:8px 18px;" id="saveTurnBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    let peer = null;
+    let dataConn = null;
+    let mediaCall = null;
+    let activeStream = null;
+    let isHost = false;
+    let roomCode = "";
+    let myName = "Guest";
+
+    const TURN_KEY = "anisync_turn_cfg_v1";
+
+    function getTurnConfig() {
+      try { return JSON.parse(localStorage.getItem(TURN_KEY) || "null"); } catch { return null; }
+    }
+
+    function buildIceServers() {
+      const servers = [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" },
+        { urls: "stun:stun2.l.google.com:19302" }
+      ];
+      const turn = getTurnConfig();
+      if (turn && turn.urls && turn.username && turn.credential) {
+        servers.push({
+          urls: turn.urls.trim(),
+          username: turn.username.trim(),
+          credential: turn.credential.trim()
+        });
+      }
+      return servers;
+    }
+
+    function logMsg(text, type = "sys") {
+      const div = document.createElement("div");
+      div.className = "msg " + (type === "err" ? "err" : type === "sys" ? "sys" : "");
+      div.innerHTML = text;
+      $("chatLog").appendChild(div);
+      $("chatLog").scrollTop = $("chatLog").scrollHeight;
+    }
+
+    function setBadge(text, state = "warn") {
+      const b = $("connBadge");
+      b.textContent = text;
+      b.className = "badge " + state;
+    }
+
+    function spawnEmoji(emoji) {
+      const el = document.createElement("div");
+      el.className = "floating-emoji";
+      el.textContent = emoji;
+      el.style.left = (15 + Math.random() * 70) + "%";
+      $("videoWrap").appendChild(el);
+      setTimeout(() => el.remove(), 2200);
+    }
+
+    function applyBitrate(call, kbps) {
+      if (!call || !call.peerConnection) return;
+      const senders = call.peerConnection.getSenders();
+      const videoSender = senders.find(s => s.track && s.track.kind === "video");
+      if (!videoSender || !videoSender.getParameters) return;
+      const params = videoSender.getParameters();
+      if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+      params.encodings[0].maxBitrate = kbps * 1000;
+      videoSender.setParameters(params).catch(() => {});
+    }
+
+    function watchIce(pc) {
+      if (!pc) return;
+      pc.addEventListener("iceconnectionstatechange", () => {
+        const s = pc.iceConnectionState;
+        logMsg(`WebRTC ICE state: <b>${s}</b>`, s === "failed" ? "err" : "sys");
+        if (s === "connected" || s === "completed") setBadge("Live P2P", "ok");
+        else if (s === "failed") setBadge("ICE Failed (Add TURN)", "warn");
+      });
+    }
+
+    function showApp() {
+      $("lobby").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      $("roomBadge").textContent = `Room: ${roomCode}`;
+      $("roleLabel").textContent = isHost ? "Host" : "Viewer";
+      if (!isHost) {
+        $("loadFileBtn").classList.add("hidden");
+        $("shareScreenBtn").classList.add("hidden");
+        $("bitrateSelect").classList.add("hidden");
+      }
+      const turn = getTurnConfig();
+      if (turn && turn.urls) {
+        logMsg("TURN relay configured and active.");
+      } else {
+        logMsg("No TURN server set. Fine on same Wi-Fi; add TURN in ⚙ settings if cross-city video fails.");
+      }
+    }
+
+    function initPeer(id = undefined) {
+      peer = new Peer(id, {
+        debug: 1,
+        config: { iceServers: buildIceServers() }
+      });
+
+      peer.on("open", (openedId) => {
+        roomCode = isHost ? openedId : roomCode;
+        $("roomBadge").textContent = `Room: ${roomCode}`;
+        logMsg(`Signaling ready. Room code: <b>${roomCode}</b>`);
+      });
+
+      peer.on("error", (err) => {
+        logMsg(`Peer error: ${err.type || err.message}`, "err");
+      });
+
+      // Host receives data connection from viewer
+      peer.on("connection", (conn) => {
+        dataConn = conn;
+        wireDataConn(conn);
+        setBadge("Friend Joined", "ok");
+        logMsg("Friend connected to chat!");
+        if (activeStream) startMediaCall();
+      });
+
+      // Viewer receives media call from host
+      peer.on("call", (call) => {
+        mediaCall = call;
+        logMsg("Incoming video stream...");
+        call.answer(); // answer one-way stream
+        watchIce(call.peerConnection);
+
+        call.on("stream", (remoteStream) => {
+          const v = $("videoPlayer");
+          v.srcObject = remoteStream;
+          $("stageOverlay").classList.add("hidden");
+          v.play().catch(() => {
+            $("stageOverlay").classList.remove("hidden");
+            $("overlayTitle").textContent = "Stream Ready";
+            $("overlayDesc").textContent = "Your browser paused autoplay. Click below to watch with audio.";
+            $("unmutePlayBtn").classList.remove("hidden");
+          });
+          setBadge("Receiving Stream", "ok");
+          logMsg("Receiving live video/audio stream!");
+        });
+
+        call.on("close", () => {
+          logMsg("Stream ended by host.");
+          $("stageOverlay").classList.remove("hidden");
+          $("unmutePlayBtn").classList.add("hidden");
+        });
+      });
+    }
+
+    function wireDataConn(conn) {
+      conn.on("open", () => {
+        setBadge("Connected", "ok");
+      });
+      conn.on("data", (data) => {
+        if (data.type === "chat") {
+          logMsg(`<b>${escapeHtml(data.name)}:</b> ${escapeHtml(data.text)}`, "chat");
+        } else if (data.type === "emoji") {
+          spawnEmoji(data.emoji);
+        }
+      });
+      conn.on("close", () => {
+        setBadge("Disconnected", "warn");
+        logMsg("Friend disconnected.", "err");
+      });
+    }
+
+    function startMediaCall() {
+      if (!isHost || !dataConn || !activeStream) return;
+      if (mediaCall) { mediaCall.close(); mediaCall = null; }
+      const call = peer.call(dataConn.peer, activeStream);
+      mediaCall = call;
+      watchIce(call.peerConnection);
+      const kbps = parseInt($("bitrateSelect").value, 10) || 8000;
+      setTimeout(() => applyBitrate(call, kbps), 1000);
+      logMsg(`Streaming live at target <b>${(kbps/1000).toFixed(1)} Mbps</b>.`);
+    }
+
+    function stopStream() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(t => t.stop());
+        activeStream = null;
+      }
+      if (mediaCall) {
+        mediaCall.close();
+        mediaCall = null;
+      }
+      $("videoPlayer").srcObject = null;
+      $("stopStreamBtn").classList.add("hidden");
+      $("stageOverlay").classList.remove("hidden");
+      logMsg("Stopped streaming.");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[s]));
+    }
+
+    // Lobby buttons
+    $("hostBtn").onclick = () => {
+      myName = $("displayName").value.trim() || "Host";
+      isHost = true;
+      roomCode = "ANIME-" + Math.floor(1000 + Math.random() * 9000);
+      showApp();
+      initPeer(roomCode);
+    };
+
+    $("joinBtn").onclick = () => {
+      myName = $("displayName").value.trim() || "Friend";
+      const code = $("joinCode").value.trim().toUpperCase();
+      if (!code) return alert("Enter a room code.");
+      isHost = false;
+      roomCode = code;
+      showApp();
+      initPeer();
+      peer.on("open", () => {
+        dataConn = peer.connect(roomCode);
+        wireDataConn(dataConn);
+        logMsg(`Connecting to <b>${roomCode}</b>...`);
+      });
+    };
+
+    $("copyCodeBtn").onclick = () => {
+      navigator.clipboard?.writeText(roomCode);
+      logMsg("Room code copied!");
+    };
+
+    $("leaveBtn").onclick = () => location.reload();
+
+    // Unmute / Autoplay button
+    $("unmutePlayBtn").onclick = () => {
+      const v = $("videoPlayer");
+      v.muted = false;
+      v.play().then(() => {
+        $("stageOverlay").classList.add("hidden");
+        $("unmutePlayBtn").classList.add("hidden");
+      }).catch(e => logMsg(`Playback error: ${e.message}`, "err"));
+    };
+
+    // Host: Screen / Tab Share
+    $("shareScreenBtn").onclick = async () => {
+      try {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: { ideal: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            audio: true
+          });
+        } catch (err) {
+          logMsg("Screen+audio capture blocked, retrying video-only. Tip: share a Browser Tab for Mac audio.", "err");
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: { ideal: 60 } },
+            audio: false
+          });
+        }
+        stopStream();
+        activeStream = stream;
+        const v = $("videoPlayer");
+        v.srcObject = stream;
+        v.muted = true;
+        await v.play();
+        $("stageOverlay").classList.add("hidden");
+        $("stopStreamBtn").classList.remove("hidden");
+        stream.getVideoTracks()[0].addEventListener("ended", stopStream);
+        startMediaCall();
+      } catch (e) {
+        logMsg(`Screen share failed: ${e.message}`, "err");
+      }
+    };
+
+    // Host: Local Video File
+    $("loadFileBtn").onclick = () => $("fileInput").click();
+    $("fileInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      stopStream();
+      const v = $("videoPlayer");
+      v.srcObject = null;
+      v.src = URL.createObjectURL(file);
+      v.muted = false;
+      $("stageOverlay").classList.add("hidden");
+      try {
+        await v.play();
+        const cap = v.captureStream ? v.captureStream() : (v.mozCaptureStream ? v.mozCaptureStream() : null);
+        if (!cap) {
+          logMsg("Your browser does not support captureStream() on this video. Use Share Screen/Tab instead.", "err");
+          return;
+        }
+        activeStream = cap;
+        $("stopStreamBtn").classList.remove("hidden");
+        logMsg(`Loaded <b>${escapeHtml(file.name)}</b> for direct streaming.`);
+        startMediaCall();
+      } catch (err) {
+        logMsg(`Could not stream file (${err.message}). Remux .mkv to .mp4 or use Share Screen/Tab.`, "err");
+      }
+    };
+
+    $("stopStreamBtn").onclick = stopStream;
+
+    $("bitrateSelect").onchange = () => {
+      const kbps = parseInt($("bitrateSelect").value, 10) || 8000;
+      applyBitrate(mediaCall, kbps);
+      logMsg(`Updated bitrate cap to <b>${(kbps/1000).toFixed(1)} Mbps</b>.`);
+    };
+
+    // Chat & Emoji
+    $("chatForm").onsubmit = (e) => {
+      e.preventDefault();
+      const text = $("chatInput").value.trim();
+      if (!text) return;
+      logMsg(`<b>${escapeHtml(myName)}:</b> ${escapeHtml(text)}`, "chat");
+      if (dataConn && dataConn.open) {
+        dataConn.send({ type: "chat", name: myName, text });
+      }
+      $("chatInput").value = "";
+    };
+
+    document.querySelectorAll(".emoji-btn").forEach(btn => {
+      btn.onclick = () => {
+        const emoji = btn.dataset.emoji;
+        spawnEmoji(emoji);
+        if (dataConn && dataConn.open) dataConn.send({ type: "emoji", emoji });
+      };
+    });
+
+    // TURN Modal
+    function openTurn() {
+      const cfg = getTurnConfig() || {};
+      $("turnUrl").value = cfg.urls || "";
+      $("turnUser").value = cfg.username || "";
+      $("turnPass").value = cfg.credential || "";
+      $("turnModal").classList.remove("hidden");
+    }
+    $("openTurnLobby").onclick = openTurn;
+    $("openTurnApp").onclick = openTurn;
+    $("closeTurnBtn").onclick = () => $("turnModal").classList.add("hidden");
+    $("saveTurnBtn").onclick = () => {
+      localStorage.setItem(TURN_KEY, JSON.stringify({
+        urls: $("turnUrl").value.trim(),
+        username: $("turnUser").value.trim(),
+        credential: $("turnPass").value.trim()
+      }));
+      $("turnModal").classList.add("hidden");
+      logMsg("TURN credentials saved. Refresh/reconnect to apply.");
+    };
+    $("clearTurnBtn").onclick = () => {
+      localStorage.removeItem(TURN_KEY);
+      $("turnUrl").value = "";
+      $("turnUser").value = "";
+      $("turnPass").value = "";
+    };
+  </script>
+</body>
+</html>
